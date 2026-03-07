@@ -7,7 +7,7 @@ namespace PromTrainer
     {
         private const bool Dbg = true; // mother of all settings
 
-        private const double RequiredPercent = 82d;
+        private const double RequiredPercent = 0.82d;
         private static readonly FolderBrowserDialog _folderBrDia = new FolderBrowserDialog();
         private readonly Properties.Settings _settings; // C:\Users\urbanoit\AppData\Local\Promi-Trainer
         private readonly Color _colorBgGreen;
@@ -172,41 +172,34 @@ namespace PromTrainer
             personName = personName.Replace(" ", "").ToLowerInvariant();
             userAnswer = userAnswer.Replace(" ", "").ToLowerInvariant();
 
-            int distance = LevenshteinDistance(personName, userAnswer);
-            int maxLength = Math.Max(personName.Length, userAnswer.Length);
+            var isSimilar = Levenshtein.IsSimilarityAtMost(personName, userAnswer, RequiredPercent);
 
-            if (maxLength == 0)
-                return true;
-
-            double similarityPercent = (1.0 - (double)distance / maxLength) * 100.0;
-
-
-            return similarityPercent >= RequiredPercent;
+            return isSimilar;
         }
 
-        private int LevenshteinDistance(string s, string t)
-        {
-            int[,] d = new int[s.Length + 1, t.Length + 1];
+        //private int LevenshteinDistance(string s, string t)
+        //{
+        //    int[,] d = new int[s.Length + 1, t.Length + 1];
 
-            for (int i = 0; i <= s.Length; i++)
-                d[i, 0] = i;
-            for (int j = 0; j <= t.Length; j++)
-                d[0, j] = j;
+        //    for (int i = 0; i <= s.Length; i++)
+        //        d[i, 0] = i;
+        //    for (int j = 0; j <= t.Length; j++)
+        //        d[0, j] = j;
 
-            for (int i = 1; i <= s.Length; i++)
-            {
-                for (int j = 1; j <= t.Length; j++)
-                {
-                    int cost = s[i - 1] == t[j - 1] ? 0 : 1;
+        //    for (int i = 1; i <= s.Length; i++)
+        //    {
+        //        for (int j = 1; j <= t.Length; j++)
+        //        {
+        //            int cost = s[i - 1] == t[j - 1] ? 0 : 1;
 
-                    d[i, j] = Math.Min(
-                        Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
-                        d[i - 1, j - 1] + cost);
-                }
-            }
+        //            d[i, j] = Math.Min(
+        //                Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
+        //                d[i - 1, j - 1] + cost);
+        //        }
+        //    }
 
-            return d[s.Length, t.Length];
-        }
+        //    return d[s.Length, t.Length];
+        //}
 
         private string ReplaceWithStars(string input, float rate) // mix-up-rate
         {
@@ -336,45 +329,4 @@ namespace PromTrainer
             }
         }
     }
-
-    public class Game
-    {
-        private int _idxCurrent;
-        private List<Person> _persons;
-
-        public Game(List<Person> persons)
-        {
-            _persons = persons;
-            _idxCurrent = 0;
-            Current = _persons[_idxCurrent];
-            Size = _persons.Count;
-        }
-
-        public bool Running { get; set; } = false;
-
-        public int Size { get; } = 0;
-
-        public int Played { get; set; } = 0;
-
-        public int CorrecOnes { get; set; } = 0;
-
-        public string CorrectQuote => ((double)CorrecOnes / Played * 100).ToString("N1");
-
-        public Person Current { get; private set; }
-
-        public bool Next()
-        {
-            if (_idxCurrent != _persons.Count - 1)
-            {
-                _idxCurrent++;
-                Current = _persons[_idxCurrent];
-
-                return true;
-            }
-
-            return false;
-        }
-
-    } // Game
-
 } // Ns
