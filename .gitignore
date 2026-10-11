@@ -1,3 +1,6 @@
+~*
+~?*
+*.zip
 *.swp
 *.*~
 project.lock.json
@@ -13,6 +16,8 @@ nupkg/
 .idea/
 
 # Visual Studio
+*.tmp
+
 .vs/
 
 # Fleet

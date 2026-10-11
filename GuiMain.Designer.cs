@@ -32,6 +32,10 @@ namespace PromTrainer
             l_BottomResult = new Label();
             btn_ImageSwap = new Button();
             pbox_Joker = new PictureBox();
+            cb_de_tv = new CheckBox();
+            cb_de_pol = new CheckBox();
+            l_jokerCnt = new Label();
+            cb_de_world = new CheckBox();
             panel1.SuspendLayout();
             tableLayoutPanel1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)pbox_Promi).BeginInit();
@@ -67,9 +71,9 @@ namespace PromTrainer
             l_GameStatus.BackColor = Color.Transparent;
             l_GameStatus.Font = new Font("Segoe UI Semibold", 12.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
             l_GameStatus.ForeColor = Color.FromArgb(64, 64, 64);
-            l_GameStatus.Location = new Point(23, 223);
+            l_GameStatus.Location = new Point(23, 318);
             l_GameStatus.Name = "l_GameStatus";
-            l_GameStatus.Size = new Size(187, 212);
+            l_GameStatus.Size = new Size(187, 100);
             l_GameStatus.TabIndex = 1;
             l_GameStatus.Text = "Spielstatus";
             l_GameStatus.TextAlign = ContentAlignment.TopCenter;
@@ -80,7 +84,7 @@ namespace PromTrainer
             btn_StopGame.BackColor = Color.MediumSlateBlue;
             btn_StopGame.Enabled = false;
             btn_StopGame.Font = new Font("Segoe UI", 10F);
-            btn_StopGame.Location = new Point(20, 132);
+            btn_StopGame.Location = new Point(20, 201);
             btn_StopGame.Name = "btn_StopGame";
             btn_StopGame.Size = new Size(190, 40);
             btn_StopGame.TabIndex = 2;
@@ -217,7 +221,7 @@ namespace PromTrainer
             pbox_Joker.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             pbox_Joker.BackgroundImageLayout = ImageLayout.None;
             pbox_Joker.Image = Properties.Resources.joker;
-            pbox_Joker.Location = new Point(81, 448);
+            pbox_Joker.Location = new Point(81, 437);
             pbox_Joker.Name = "pbox_Joker";
             pbox_Joker.Size = new Size(68, 75);
             pbox_Joker.SizeMode = PictureBoxSizeMode.StretchImage;
@@ -225,6 +229,62 @@ namespace PromTrainer
             pbox_Joker.TabStop = false;
             pbox_Joker.Visible = false;
             pbox_Joker.Click += Pbox_Joker_Click;
+            // 
+            // cb_de_tv
+            // 
+            cb_de_tv.AutoSize = true;
+            cb_de_tv.BackColor = Color.Transparent;
+            cb_de_tv.Checked = true;
+            cb_de_tv.CheckState = CheckState.Checked;
+            cb_de_tv.Enabled = false;
+            cb_de_tv.Location = new Point(33, 128);
+            cb_de_tv.Name = "cb_de_tv";
+            cb_de_tv.Size = new Size(57, 19);
+            cb_de_tv.TabIndex = 7;
+            cb_de_tv.Text = "DE TV";
+            cb_de_tv.UseVisualStyleBackColor = false;
+            cb_de_tv.CheckedChanged += Cb_de_tv_1_CheckedChanged;
+            // 
+            // cb_de_pol
+            // 
+            cb_de_pol.AutoSize = true;
+            cb_de_pol.BackColor = Color.Transparent;
+            cb_de_pol.Checked = true;
+            cb_de_pol.CheckState = CheckState.Checked;
+            cb_de_pol.Enabled = false;
+            cb_de_pol.Location = new Point(33, 153);
+            cb_de_pol.Name = "cb_de_pol";
+            cb_de_pol.Size = new Size(76, 19);
+            cb_de_pol.TabIndex = 8;
+            cb_de_pol.Text = "DE Politik";
+            cb_de_pol.UseVisualStyleBackColor = false;
+            cb_de_pol.CheckedChanged += Cb_de_pol_CheckedChanged;
+            // 
+            // l_jokerCnt
+            // 
+            l_jokerCnt.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            l_jokerCnt.BackColor = Color.Transparent;
+            l_jokerCnt.Location = new Point(81, 515);
+            l_jokerCnt.Name = "l_jokerCnt";
+            l_jokerCnt.Size = new Size(68, 23);
+            l_jokerCnt.TabIndex = 9;
+            l_jokerCnt.Text = "---";
+            l_jokerCnt.TextAlign = ContentAlignment.MiddleCenter;
+            // 
+            // cb_de_world
+            // 
+            cb_de_world.AutoSize = true;
+            cb_de_world.BackColor = Color.Transparent;
+            cb_de_world.Checked = true;
+            cb_de_world.CheckState = CheckState.Checked;
+            cb_de_world.Enabled = false;
+            cb_de_world.Location = new Point(33, 176);
+            cb_de_world.Name = "cb_de_world";
+            cb_de_world.Size = new Size(58, 19);
+            cb_de_world.TabIndex = 10;
+            cb_de_world.Text = "World";
+            cb_de_world.UseVisualStyleBackColor = false;
+            cb_de_world.CheckedChanged += cb_de_world_CheckedChanged;
             // 
             // GuiMain
             // 
@@ -234,6 +294,10 @@ namespace PromTrainer
             BackgroundImage = Properties.Resources.wallpaper_prom1;
             BackgroundImageLayout = ImageLayout.Stretch;
             ClientSize = new Size(1304, 701);
+            Controls.Add(cb_de_world);
+            Controls.Add(l_jokerCnt);
+            Controls.Add(cb_de_pol);
+            Controls.Add(cb_de_tv);
             Controls.Add(pbox_Joker);
             Controls.Add(btn_ImageSwap);
             Controls.Add(btn_NewGame);
@@ -274,5 +338,9 @@ namespace PromTrainer
         private System.Windows.Forms.Button btn_StopGame;
         private Button btn_ImageSwap;
         private PictureBox pbox_Joker;
+        private CheckBox cb_de_tv;
+        private CheckBox cb_de_pol;
+        private Label l_jokerCnt;
+        private CheckBox cb_de_world;
     }
 }

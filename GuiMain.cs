@@ -1,4 +1,9 @@
-﻿using System.Diagnostics;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
 using Color = System.Drawing.Color;
 
 namespace PromTrainer
@@ -6,234 +11,222 @@ namespace PromTrainer
     public partial class GuiMain : Form
     {
         private const bool Dbg = true; // mother of all settings
-
         private const double RequiredPercent = 0.82d;
+
         private static readonly FolderBrowserDialog _folderBrDia = new FolderBrowserDialog();
-        private readonly Properties.Settings _settings; // C:\Users\urbanoit\AppData\Local\Promi-Trainer
+        private readonly Properties.Settings _settings;
+
+        private readonly List<CheckBox> _cbBoxes = new List<CheckBox>();
+
         private readonly Color _colorBgGreen;
         private readonly Color _colorStatus;
+
         private List<Person> _allPersons;
+        private List<Person> _allPersonsFiltered = new List<Person>();
         private Game _game;
-        private int _jokers = 3;
+        private int _jokers = 5;
+
+        // ✅ verhindert rekursive CheckedChanged-Aufrufe
+        private bool _suppressCbEvents = false;
 
         public GuiMain()
         {
             InitializeComponent();
 
             _settings = Properties.Settings.Default;
-            _colorBgGreen = Color.Black;// ColorTranslator.FromHtml("#0C2F06");
-            _colorStatus = Color.Black; // ColorTranslator.FromHtml("#011530");
+
+            _colorBgGreen = Color.Black;
+            _colorStatus = Color.Black;
+
             l_WerIstDas.BackColor = _colorBgGreen;
             l_BottomResult.BackColor = _colorBgGreen;
             l_GameStatus.ForeColor = _colorStatus;
+
+            _cbBoxes.Add(cb_de_tv);
+            _cbBoxes.Add(cb_de_pol);
+            _cbBoxes.Add(cb_de_world);
+            _cbBoxes.ForEach(cb => cb.Enabled = true);
+            _cbBoxes.ForEach(cb => cb.CheckedChanged += CheckedChangedHandler);
 
             var dataFolder = _settings.DataFolder;
 
             if (!Directory.Exists(dataFolder))
             {
-                MessageBox.Show($"Der Daten-Ordner '{dataFolder}' ist nicht vorhanden!\r\nDaten-Ordner jetzt bitte wählen.", "Ui, ein Fehler!", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(
+                    $"Der Daten-Ordner '{dataFolder}' ist nicht vorhanden!\r\nDaten-Ordner jetzt bitte wählen.",
+                    "Ui, ein Fehler!",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
 
                 if (_folderBrDia.ShowDialog() == DialogResult.OK)
                 {
                     _settings.DataFolder = _folderBrDia.SelectedPath;
                     _settings.Save();
-
-                    MessageBox.Show($"Daten-Ordner '{_settings.DataFolder}' gespeichert, jetzt bitte neu starten.", "Gut gemacht!", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    Environment.Exit(0); // -> close/restart
+                    MessageBox.Show(
+                        $"Daten-Ordner '{_settings.DataFolder}' gespeichert, jetzt bitte neu starten.",
+                        "Gut gemacht!",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                    Environment.Exit(0);
                 }
                 else
                 {
-                    MessageBox.Show($"Irgendwie haste was falsch gemacht!", "Ui, ein Fehler!", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    Environment.Exit(1); // -> close                 
+                    MessageBox.Show(
+                        "Irgendwie haste was falsch gemacht!",
+                        "Ui, ein Fehler!",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    Environment.Exit(1);
                 }
             }
 
             Text += $" • [{dataFolder}]";
 
-            KeyPreview = true; // Wichtig!
+            KeyPreview = true;
             KeyDown += MainForm_KeyDown;
 
-            // the big LOAD everything (TODO: make it DF
             LoadData();
 
             if (Dbg)
             {
-                var all2Images = _allPersons.TrueForAll(img => img.Image1 != null && img.Image2 != null);
+                var all2Images = _allPersons.TrueForAll(p => p.Image1 != null && p.Image2 != null);
                 Text += $" • |P| {_allPersons.Count} • 2IMG = {all2Images}";
             }
         }
 
         private void LoadData()
         {
-            // reading the promis
-
             var personReader = new PersonReader();
-            var persons = personReader.Load(_settings.DataFolder);
-            Trace.WriteLine($"Loaded {persons.Count} persons.");
-            var errorMsg = personReader.Validate(persons);
-            if (errorMsg != string.Empty)
-            {
-                MessageBox.Show("Ungültige (Excel)Daten:\r\n\r\n" + errorMsg, "Ui, ein Fehler!", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Application.Exit();
-                Close();
-            }
+            _allPersons = personReader.Load(_settings.DataFolder);
 
-            // associonating the promis with their images
+            var errorMsg = personReader.Validate(_allPersons);
+            if (!string.IsNullOrEmpty(errorMsg))
+            {
+                MessageBox.Show(errorMsg, "Ui, ein Fehler!", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Application.Exit();
+            }
 
             var imgReader = new ImageReader();
-            imgReader.SearchImages(persons, _settings.DataFolder + "\\" + "Images");
-            errorMsg = string.Empty;                 //  imgReader.Validate(persons);
-            if (errorMsg != string.Empty)
-            {
-                MessageBox.Show("Ungültige (Foto)Daten:\r\n\r\n" + errorMsg, "Ui, ein Fehler!", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Close();
-                Application.Exit();
-            }
+            imgReader.SearchImages(_allPersons, Path.Combine(_settings.DataFolder, "Images"));
 
-            // enable gaming
-            _allPersons = persons;
-            var stdImg = Properties.Resources.img_not_found;
-            //_allPersons = persons.Take(5).ToList();
-            _allPersons = persons.Where(p => p.Image1 != null && p.Image2 != null).ToList();
+            _allPersons.RemoveAll(p => p.Image1 == null || p.Image2 == null);
+
             btn_NewGame.Enabled = true;
         }
 
-        private void MakeAguess()
+        private void Btn_NewGame_Click(object sender, EventArgs e)
         {
-            if (txtBox_AnswerInput.Text.Length < 5)
-            {
-                l_BottomResult.ForeColor = Color.OrangeRed;
-                l_BottomResult.Text = "Hmm, du hast dich offenbar vertippt";
+            _allPersonsFiltered.Clear();
+            _allPersonsFiltered.AddRange(_allPersons);
 
-                return;
-            }
+            ApplyTypeSelector(_allPersonsFiltered);
+            Shuffle(_allPersonsFiltered);
 
-            var result = CompareNameAndGuess(_game.Current.Name, txtBox_AnswerInput.Text.Trim());
-            _game.Played++;
-            if (result)
-            {
-                _game.CorrecOnes++;
-                l_BottomResult.ForeColor = Color.FloralWhite;
-                l_BottomResult.Text = $"Korrekt: {_game.Current.UiString()}";
-            }
-            else
-            {
-                l_BottomResult.ForeColor = Color.OrangeRed;
-                l_BottomResult.Text = $"Leider nein, das war: {_game.Current.UiString()}";
-            }
+            _game = new Game(_allPersonsFiltered);
+            _game.Running = true;
+
+            txtBox_AnswerInput.Enabled = true;
+            btn_ImageSwap.Enabled = true;
+            btn_GiveAnswer.Enabled = true;
 
             StatusUpdate();
-            NextPerson();
-        }
+            l_GameStatus.Visible = true;
 
-        private void NextPerson()
-        {
-            txtBox_AnswerInput.Text = string.Empty;
-            if (_game.Next())
-            {
-                pbox_Promi.Image = _game.Current.Image1;
-            }
-            else
-            {
-                // game is done - show results!
-                EndGame();
-            }
+            pbox_Promi.Image = _game.Current.Image1;
+
+            _jokers = 5;
+            l_jokerCnt.Text = _jokers.ToString();
+            l_jokerCnt.Visible = true;
+            pbox_Joker.Visible = true;
+
+            btn_NewGame.Enabled = false;
+            btn_StopGame.Enabled = true;
+
+            // all boxes active!
+            _cbBoxes.ForEach(cb => cb.Enabled = true);
         }
 
         private void EndGame()
         {
-            var msg = $"Spiel beendet - dein Ergebnis:" + Environment.NewLine + Environment.NewLine +
-            $"Promis: {_game.Size}" + Environment.NewLine +
-            $"Gespielt: {_game.Played}" + Environment.NewLine +
-            $"Korrekt: {_game.CorrecOnes} = {_game.CorrectQuote}%" + Environment.NewLine + Environment.NewLine +
-            "  Bis zum nächsten Mal! 😉✌️";
-
-            MessageBox.Show(msg, "Spiel beendet 🖐🏻", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("Spiel beendet!", "Fertig", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             _game.Running = false;
+
             btn_NewGame.Enabled = true;
             btn_StopGame.Enabled = false;
             btn_GiveAnswer.Enabled = false;
             btn_ImageSwap.Enabled = false;
+            txtBox_AnswerInput.Enabled = false;
+
+            pbox_Joker.Visible = false;
+            l_jokerCnt.Visible = false;
             l_GameStatus.Visible = false;
             l_BottomResult.Text = string.Empty;
-            txtBox_AnswerInput.Text = string.Empty;
-            txtBox_AnswerInput.Enabled = false;
-            pbox_Promi.Image = Properties.Resources._0_ClarkG;
-            pbox_Joker.Visible = false;
-        }
 
-        private bool CompareNameAndGuess(string personName, string userAnswer)
-        {
-            if (string.IsNullOrWhiteSpace(personName) || string.IsNullOrWhiteSpace(userAnswer))
-                return false;
-
-            // Normalisieren
-            personName = personName.Replace(" ", "").ToLowerInvariant();
-            userAnswer = userAnswer.Replace(" ", "").ToLowerInvariant();
-
-            var isSimilar = Levenshtein.IsSimilarityAtMost(personName, userAnswer, RequiredPercent);
-
-            return isSimilar;
-        }
-
-        //private int LevenshteinDistance(string s, string t)
-        //{
-        //    int[,] d = new int[s.Length + 1, t.Length + 1];
-
-        //    for (int i = 0; i <= s.Length; i++)
-        //        d[i, 0] = i;
-        //    for (int j = 0; j <= t.Length; j++)
-        //        d[0, j] = j;
-
-        //    for (int i = 1; i <= s.Length; i++)
-        //    {
-        //        for (int j = 1; j <= t.Length; j++)
-        //        {
-        //            int cost = s[i - 1] == t[j - 1] ? 0 : 1;
-
-        //            d[i, j] = Math.Min(
-        //                Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
-        //                d[i - 1, j - 1] + cost);
-        //        }
-        //    }
-
-        //    return d[s.Length, t.Length];
-        //}
-
-        private string ReplaceWithStars(string input, float rate) // mix-up-rate
-        {
-            int s = (int)(input.Length * rate);
-
-            if (input == null) throw new ArgumentNullException(nameof(input));
-            if (s < 0 || s > input.Length)
-                throw new ArgumentOutOfRangeException(nameof(s), "S muss zwischen 0 und Länge des Strings liegen.");
-
-            char[] chars = input.ToCharArray();
-
-            // Nur Zeichen als Kandidaten zulassen, die KEIN Whitespace sind
-            var candidates = Enumerable.Range(0, chars.Length)
-                                       .Where(i => !char.IsWhiteSpace(chars[i]))
-                                       .ToList();
-
-            // Falls S größer ist als die Anzahl ersetzbarer Zeichen, auf Maximum begrenzen
-            if (s > candidates.Count) s = candidates.Count;
-
-            var rnd = new Random();
-            for (int i = 0; i < s; i++)
+            // ✅ Checkboxen sauber zurücksetzen
+            _suppressCbEvents = true;
+            _cbBoxes.ForEach(cb =>
             {
-                int pos = rnd.Next(candidates.Count);
-                int indexToReplace = candidates[pos];
-                candidates.RemoveAt(pos); // sicherstellen, dass kein Index doppelt gewählt wird
-                chars[indexToReplace] = '?';
-            }
+                cb.Enabled = true;
+                cb.Checked = true;
+            });
+            _suppressCbEvents = false;
+        }
 
-            return new string(chars);
+        private void ApplyTypeSelector(List<Person> list)
+        {
+            if (!cb_de_tv.Checked)
+                list.RemoveAll(p => p.PromClass == PromClass.GermanTv);
+            if (!cb_de_pol.Checked)
+                list.RemoveAll(p => p.PromClass == PromClass.GermaPolitics);
+            if (!cb_de_world.Checked)
+                list.RemoveAll(p => p.PromClass == PromClass.World);
+        }
+
+        private static void Shuffle<T>(List<T> list)
+        {
+            var rng = new Random();
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                T tmp = list[i];
+                list[i] = list[j];
+                list[j] = tmp;
+            }
+        }
+
+        private void CheckedChangedHandler(object? sender, EventArgs e)
+        {
+            if (_suppressCbEvents)
+                return;
+
+            if (_cbBoxes.All(cb => !cb.Checked))
+            {
+                _suppressCbEvents = true;
+                ((CheckBox)sender!).Checked = true;
+                _suppressCbEvents = false;
+            }
+        }
+
+        private void Btn_StopGame_Click(object sender, EventArgs e)
+        {
+            if (_game != null && _game.Running)
+                EndGame();
+        }
+
+        private void MainForm_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (btn_ImageSwap.Enabled && e.Control && e.KeyCode == Keys.ControlKey)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                SwapImages();
+            }
         }
 
         private void SwapImages()
         {
-            if (pbox_Promi.Image.Equals(_game.Current.Image1))
+            if (pbox_Promi.Image == _game.Current.Image1)
                 pbox_Promi.Image = _game.Current.Image2;
             else
                 pbox_Promi.Image = _game.Current.Image1;
@@ -242,58 +235,29 @@ namespace PromTrainer
         private void StatusUpdate()
         {
             l_GameStatus.Text =
-                    $"Spielstatus" + Environment.NewLine +
-                    $"Promis: {_game.Size}" + Environment.NewLine +
-                    $"Gespielt: {_game.Played}" + Environment.NewLine +
-                    $"Korrekt: {_game.CorrecOnes} = {_game.CorrectQuote}%" + Environment.NewLine;
+                $"Promis: {_game.Size}\r\n" +
+                $"Gespielt: {_game.Played}\r\n" +
+                $"Korrekt: {_game.CorrecOnes}";
         }
 
-        private static void Shuffle<T>(List<T> list)
-        {
-            var rng = new Random();
+        ///////////////////////////////////////
+        ///////////////////////////////////////
+        ///////////////////////////////////////
+        ///////////////////////////////////////
+        ///////////////////////////////////////
+        ///
 
-            for (int i = list.Count - 1; i > 0; i--)
-            {
-                int j = rng.Next(i + 1);
-                (list[i], list[j]) = (list[j], list[i]);
-            }
+        // ====== Designer-Event-Handler (benötigt, auch wenn leer) ======
+
+        private void TxtBoxAnswerInput_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter)
+                MakeAguess();
         }
 
         private void Btn_GiveAnswer_Click(object sender, EventArgs e)
         {
             MakeAguess();
-        }
-
-        private void Btn_NewGame_Click(object sender, EventArgs e)
-        {
-            // all filtering steps...
-            Shuffle(_allPersons);
-            _game = new Game(_allPersons);
-            _game.Running = true;
-            //_attempts = 0;
-            txtBox_AnswerInput.Enabled = true;
-            btn_ImageSwap.Enabled = true;
-            l_GameStatus.Text = string.Empty;
-            l_GameStatus.Visible = true;
-            StatusUpdate();
-            pbox_Promi.Image = _game.Current.Image1;
-            pbox_Joker.Visible = true;
-            _jokers = 3;
-            btn_GiveAnswer.Enabled = true;
-            btn_NewGame.Enabled = false;
-            btn_StopGame.Enabled = true;            
-        }
-
-        private void Btn_StopGame_Click(object sender, EventArgs e)
-        {
-            if (!_game.Running)
-                return;
-
-            var endGame = MessageBox.Show($"Spiel wirklich beenden?", "Echt?!?!", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-            if (endGame)
-            {
-                EndGame();
-            }
         }
 
         private void Btn_ImageSwap_Click(object sender, EventArgs e)
@@ -307,26 +271,128 @@ namespace PromTrainer
             {
                 txtBox_AnswerInput.Text = ReplaceWithStars(_game.Current.Name, 0.5f);
                 _jokers--;
+                l_jokerCnt.Text = _jokers.ToString();
             }
 
             if (_jokers == 0)
-                pbox_Joker.Visible = false;          
+                pbox_Joker.Visible = false;
         }
 
-        private void TxtBoxAnswerInput_KeyDown(object sender, KeyEventArgs e)
+        private void Cb_de_tv_1_CheckedChanged(object sender, EventArgs e)
         {
-            if (e.KeyCode == Keys.Enter)
-                MakeAguess();
+            CheckedChangedHandler(sender, e);
         }
 
-        private void MainForm_KeyDown(object? sender, KeyEventArgs e)
+        private void Cb_de_pol_CheckedChanged(object sender, EventArgs e)
         {
-            if (btn_ImageSwap.Enabled && (e.Control && e.KeyCode == Keys.ControlKey))
+            CheckedChangedHandler(sender, e);
+        }
+
+        private void cb_de_world_CheckedChanged(object sender, EventArgs e)
+        {
+            CheckedChangedHandler(sender, e);
+        }
+
+        private void MakeAguess()
+        {
+            if (_game == null || !_game.Running)
+                return;
+
+            if (txtBox_AnswerInput.Text.Length < 3)
             {
-                e.Handled = true;          // Event als verarbeitet markieren
-                e.SuppressKeyPress = true; // optional: unterbindet Ding-Ton / Default-Verhalten
-                SwapImages();
+                l_BottomResult.ForeColor = Color.OrangeRed;
+                l_BottomResult.Text = "Hmm, das sieht nach einem Tippfehler aus …";
+                return;
+            }
+
+            bool result = CompareNameAndGuess(
+                _game.Current.Name,
+                txtBox_AnswerInput.Text.Trim());
+
+            _game.Played++;
+
+            if (result)
+            {
+                _game.CorrecOnes++;
+                l_BottomResult.ForeColor = Color.FloralWhite;
+                l_BottomResult.Text = $"✅ Korrekt: {_game.Current.UiString()}";
+            }
+            else
+            {
+                l_BottomResult.ForeColor = Color.OrangeRed;
+                l_BottomResult.Text = $"❌ Leider nein – das war: {_game.Current.UiString()}";
+            }
+
+            StatusUpdate();
+            NextPerson();
+        }
+
+        private string ReplaceWithStars(string input, float rate)
+        {
+            if (string.IsNullOrEmpty(input))
+                return input;
+
+            if (rate <= 0f)
+                return input;
+
+            if (rate > 1f)
+                rate = 1f;
+
+            char[] chars = input.ToCharArray();
+
+            // nur ersetzbare Zeichen (keine Leerzeichen)
+            var indices = Enumerable.Range(0, chars.Length)
+                                    .Where(i => !char.IsWhiteSpace(chars[i]))
+                                    .ToList();
+
+            int replaceCount = (int)(indices.Count * rate);
+
+            var rnd = new Random();
+
+            for (int i = 0; i < replaceCount && indices.Count > 0; i++)
+            {
+                int pos = rnd.Next(indices.Count);
+                int index = indices[pos];
+                indices.RemoveAt(pos);
+                chars[index] = '?';
+            }
+
+            return new string(chars);
+        }
+
+
+        private void NextPerson()
+        {
+            txtBox_AnswerInput.Text = string.Empty;
+
+            if (_game.Next())
+            {
+                // nächste Person vorhanden
+                pbox_Promi.Image = _game.Current.Image1;
+            }
+            else
+            {
+                // Spiel ist zu Ende
+                EndGame();
             }
         }
+
+        private bool CompareNameAndGuess(string personName, string userAnswer)
+        {
+            if (string.IsNullOrWhiteSpace(personName) ||
+                string.IsNullOrWhiteSpace(userAnswer))
+                return false;
+
+            // Normalisieren: Leerzeichen entfernen, klein machen
+            personName = personName.Replace(" ", "").ToLowerInvariant();
+            userAnswer = userAnswer.Replace(" ", "").ToLowerInvariant();
+
+            // Ähnlichkeitsvergleich (Levenshtein)
+            return Levenshtein.IsSimilarityAtMost(
+                personName,
+                userAnswer,
+                RequiredPercent);
+        }
+
     }
-} // Ns
+}

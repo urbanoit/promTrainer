@@ -13,9 +13,11 @@ namespace PromTrainer
             if (!Directory.Exists(excelPath))
                 throw new DirectoryNotFoundException($"Data-Pfad {excelPath} nicht gefunden!");
 
+            Trace.WriteLine($"Data-Path: {excelPath.Normalize()}");
+
             var files = new DirectoryInfo(excelPath).GetFiles().Where(f => f.Extension == ".xlsx").ToList();
             Trace.WriteLine("Data files found: " + files.Count);
-            files.ForEach(f => Trace.WriteLine($"File: {f.Name}"));
+            files.ForEach(f => Trace.WriteLine($"File: {f.FullName}"));
 
             var allPersons = new List<Person>();
 
@@ -23,7 +25,14 @@ namespace PromTrainer
             {
                 var filePersons = new List<Person>();
 
-                using (var wb = new XLWorkbook(dataFile.FullName))
+                // temp. use, no changes etc...
+                using var stream = new FileStream(
+                    dataFile.FullName,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read);
+
+                using var wb = new XLWorkbook(stream);
                 {
                     // Blattnamen aus deiner Datei:
                     var ws = wb.Worksheet("Prominente");
@@ -40,6 +49,7 @@ namespace PromTrainer
                     int colName = FindColumn(ws, header, "Name");
                     int colBirthday = FindColumn(ws, header, "Birthday");
                     int colNationalitaet = FindColumn(ws, header, "Nationalität");
+                    int promType = FindColumn(ws, header, "Type");
 
                     // Alle gefüllten Datenzeilen iterieren
                     foreach (var row in ws.RangeUsed().RowsUsed().Skip(1)) // Skip Header
@@ -54,15 +64,19 @@ namespace PromTrainer
                             Sex = row.Cell(colGeschlecht).GetValue<string>()?.Trim(),
                             Name = row.Cell(colName).GetValue<string>()?.Trim(),
                             Birthday = TryGetDate(row.Cell(colBirthday)),
-                            Nationality = row.Cell(colNationalitaet).GetValue<string>()?.Trim()
+                            Nationality = row.Cell(colNationalitaet).GetValue<string>()?.Trim(),
+                            PromClass = (PromClass)row.Cell(promType).GetValue<int>()
                         };
 
                         filePersons.Add(p);
+                        //Trace.WriteLine($"P: {p.Name}'s nat.: '{p.Nationality}'");
+
                     }// new persons
                 }
 
                 allPersons.InsertRange(allPersons.Count, filePersons);
-                Trace.WriteLine($"Add from {dataFile.Name} {filePersons.Count} persons to global list.");
+
+                Trace.WriteLine($"\nAdd from {dataFile.Name} {filePersons.Count} persons to global list.");
 
             }// single file
 
@@ -91,13 +105,13 @@ namespace PromTrainer
                     return $"Person's nationalität invalid: {p}";
 
                 double age = (DateTime.Now - p.Birthday).Value.Days / 356d;
-                if (age > 120 || age < 5)
+                if (age > 10000 || age < 5)
                     return $"Person's age invalid: {p}";
                 p.Age = (int)age;
 
                 p.MakeGerman();
             }
-           
+
             return string.Empty;
         }
 
