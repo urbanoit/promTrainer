@@ -180,7 +180,7 @@ namespace PromTrainer
             if (!cb_de_pol.Checked)
                 list.RemoveAll(p => p.PromClass == PromClass.GermaPolitics);
             if (!cb_de_world.Checked)
-                list.RemoveAll(p => p.PromClass == PromClass.World);
+                list.RemoveAll(p => p.PromClass == PromClass.Hollywood);
         }
 
         private static void Shuffle<T>(List<T> list)

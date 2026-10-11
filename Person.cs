@@ -6,8 +6,8 @@
         Undefined = 0,
         GermanTv = 1,
         GermaPolitics = 2,
-        World = 3,
-        Other = 4
+        Hollywood = 3,
+        World = 4
     }
 
     public class Person
